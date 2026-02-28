@@ -1,74 +1,93 @@
 package com.asif.livesharemarketupdate;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
 import android.os.Bundle;
-import android.os.StrictMode;
-import android.widget.TextView;
+import android.os.Handler;
+
+import com.android.volley.Request;
+import com.android.volley.toolbox.StringRequest;
+import com.android.volley.toolbox.Volley;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import java.util.ArrayList;
 
 public class MainActivity extends AppCompatActivity {
 
-    TextView textView;
+    RecyclerView recyclerView;
+    ArrayList<DseModel> list = new ArrayList<>();
+    DseAdapter adapter;
+
+    Handler handler = new Handler();
+    Runnable runnable; // declare only here
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        textView = findViewById(R.id.textView);
+        recyclerView = findViewById(R.id.recyclerView);
+        recyclerView.setLayoutManager(new LinearLayoutManager(this));
 
-        // Simple way (no async)
-        StrictMode.setThreadPolicy(
-                new StrictMode.ThreadPolicy.Builder().permitAll().build());
+        adapter = new DseAdapter(this, list);
+        recyclerView.setAdapter(adapter);
 
-        try {
-            URL url = new URL("http://192.168.1.101/html_app/show.php");
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream()));
-
-            StringBuilder result = new StringBuilder();
-            String line;
-
-            while ((line = reader.readLine()) != null) {
-                result.append(line);
+        // Initialize runnable inside onCreate
+        runnable = new Runnable() {
+            @Override
+            public void run() {
+                loadData();
+                handler.postDelayed(this, 60000); // 60 sec
             }
+        };
+        handler.post(runnable);
 
-            reader.close();
+        loadData();
+    }
 
-            JSONObject jsonObject = new JSONObject(result.toString());
-            JSONArray dataArray = jsonObject.getJSONArray("data");
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        handler.removeCallbacks(runnable);
+    }
 
-            StringBuilder displayText = new StringBuilder();
+    private void loadData() {
 
-            for (int i = 0; i < dataArray.length(); i++) {
-                JSONObject obj = dataArray.getJSONObject(i);
+        String url = "http://192.168.1.103/html_app/show.php";
 
-                displayText.append("Name: ")
-                        .append(obj.getString("name"))
-                        .append("\nPrice: ")
-                        .append(obj.getString("price"))
-                        .append("\nChange: ")
-                        .append(obj.getString("price_change"))
-                        .append(" (")
-                        .append(obj.getString("percent"))
-                        .append(")\n\n");
-            }
+        StringRequest request = new StringRequest(Request.Method.GET, url,
+                response -> {
+                    try {
+                        JSONObject jsonObject = new JSONObject(response);
+                        JSONArray jsonArray = jsonObject.getJSONArray("data");
 
-            textView.setText(displayText.toString());
+                        list.clear();
 
-        } catch (Exception e) {
-            textView.setText("Error: " + e.getMessage());
-            e.printStackTrace();
-        }
+                        for (int i = 0; i < jsonArray.length(); i++) {
+
+                            JSONObject obj = jsonArray.getJSONObject(i);
+
+                            list.add(new DseModel(
+                                    obj.getString("name"),
+                                    obj.getString("price"),
+                                    obj.getString("price_change"),
+                                    obj.getString("percent")
+                            ));
+                        }
+
+                        adapter.notifyDataSetChanged();
+
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                },
+                error -> error.printStackTrace()
+        );
+
+        Volley.newRequestQueue(this).add(request);
     }
 }
